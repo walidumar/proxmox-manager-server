@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Proxmox Manager</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="login-view" class="login hidden">
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="brand"><span class="logo">PX</span> Proxmox Manager</div>
+    <p class="muted">Hubungkan server / cluster Proxmox VE pertama. Server lain bisa ditambahkan
+      setelah masuk, dan semuanya tampil dalam satu dashboard.</p>
+    <div id="saved-servers"></div>
+    <div id="login-fields"></div>
+    <div id="login-error" class="error hidden"></div>
+    <button class="btn primary wide" type="submit">Hubungkan</button>
+  </form>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="app-view" class="app hidden">
+  <header class="topbar">
+    <div class="brand"><span class="logo">PX</span> Proxmox Manager</div>
+    <input id="tree-search" class="search" placeholder="Cari VM / CT / node…">
+    <span class="sp"></span>
+    <button class="btn" id="btn-create-vm">+ Buat VM</button>
+    <button class="btn" id="btn-create-ct">+ Buat CT</button>
+    <button class="btn" id="btn-servers" title="Kelola server Proxmox yang terhubung">⛓ Server <span id="conn-count" class="pill"></span></button>
+    <button class="btn ghost" id="btn-logout" title="Lepas semua server">Keluar</button>
+  </header>
+  <div class="body">
+    <nav id="tree" class="tree"></nav>
+    <main id="main" class="main"></main>
+  </div>
+  <footer class="tasks-bar">
+    <div class="tasks-head" id="tasks-toggle">Task terbaru <span id="tasks-running" class="pill"></span></div>
+    <div id="tasks-list" class="tasks-list"></div>
+  </footer>
+</section>
+
+<div id="modal-root"></div>
+<div id="toasts" class="toasts"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

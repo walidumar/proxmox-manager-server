@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Konsol</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0f14; color: #cdd6e0;
+    font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    background: #121a23; border-bottom: 1px solid #1f2b38; }
+  .bar b { color: #fff; font-weight: 600; }
+  .bar .sp { flex: 1; }
+  .bar button { background: #1b2733; color: #cdd6e0; border: 1px solid #2a3a4b;
+    border-radius: 5px; padding: 4px 10px; cursor: pointer; font: inherit; }
+  .bar button:hover { background: #24364a; }
+  #status { color: #8aa0b4; }
+  #status.err { color: #ff7b72; }
+  #status.ok { color: #56d364; }
+  #screen { flex: 1; overflow: hidden; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b id="title">Konsol</b>
+  <span id="status">Menyiapkan…</span>
+  <span class="sp"></span>
+  <button id="cad" title="Kirim Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+  <button id="scale" title="Skala layar mengikuti jendela">Skala: ON</button>
+  <button id="full">Layar penuh</button>
+  <button id="reconnect">Sambung ulang</button>
+</div>
+<div id="screen"></div>
+
+<script type="module">
+// noVNC dimuat dari salinan lokal (static/novnc) bila ada, jika tidak dari CDN.
+let RFB;
+try {
+  RFB = (await import("/static/novnc/core/rfb.js")).default;
+} catch {
+  RFB = (await import("https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.5.0/core/rfb.js")).default;
+}
+
+const qs = new URLSearchParams(location.search);
+const conn = qs.get("conn"), node = qs.get("node"), type = qs.get("type"), vmid = qs.get("vmid") || "";
+const label = qs.get("label") || "";
+const statusEl = document.getElementById("status");
+const setStatus = (t, cls = "") => { statusEl.textContent = t; statusEl.className = cls; };
+document.getElementById("title").textContent =
+  (type === "node" ? `Shell ${node}` : `${type === "lxc" ? "CT" : "VM"} ${vmid} @ ${node}`) +
+  (label ? ` [${label}]` : "");
+document.title = document.getElementById("title").textContent;
+
+let rfb = null, scale = true;
+
+async function connect() {
+  if (rfb) { try { rfb.disconnect(); } catch {} rfb = null; }
+  document.getElementById("screen").innerHTML = "";
+  setStatus("Meminta tiket VNC…");
+  const path = type === "node"
+    ? `nodes/${node}/vncshell`
+    : `nodes/${node}/${type}/${vmid}/vncproxy`;
+  const r = await fetch(`/api/pve/${encodeURIComponent(conn)}/${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ websocket: 1 }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.data?.ticket) {
+    setStatus("Gagal meminta tiket VNC: " + (j.error || "respons tidak valid") +
+      (type === "node" ? " (shell node butuh login root@pam, bukan API token)" : ""), "err");
+    return;
+  }
+  const { port, ticket } = j.data;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const url = `${proto}://${location.host}/ws/vnc?` + new URLSearchParams({
+    conn, node, type, vmid, port, vncticket: ticket });
+  setStatus("Menghubungkan…");
+  rfb = new RFB(document.getElementById("screen"), url,
+    { credentials: { password: ticket }, wsProtocols: ["binary"] });
+  rfb.scaleViewport = scale;
+  rfb.resizeSession = false;
+  rfb.addEventListener("connect", () => setStatus("Terhubung", "ok"));
+  rfb.addEventListener("disconnect", e =>
+    setStatus(e.detail.clean ? "Terputus" : "Koneksi terputus/ditolak", "err"));
+  rfb.addEventListener("credentialsrequired", () => rfb.sendCredentials({ password: ticket }));
+  rfb.addEventListener("securityfailure", e => setStatus("Autentikasi VNC gagal: " + e.detail.reason, "err"));
+}
+
+document.getElementById("cad").onclick = () => rfb && rfb.sendCtrlAltDel();
+document.getElementById("scale").onclick = e => {
+  scale = !scale; if (rfb) rfb.scaleViewport = scale;
+  e.target.textContent = "Skala: " + (scale ? "ON" : "OFF");
+};
+document.getElementById("full").onclick = () => document.documentElement.requestFullscreen?.();
+document.getElementById("reconnect").onclick = connect;
+connect();
+</script>
+</body>
+</html>
